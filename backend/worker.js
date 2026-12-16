@@ -16,7 +16,7 @@ export default {
         success: true,
         service: "COLA AI CUSTOMER SUPPORT",
         status: "online",
-        version: "0.2.0"
+        version: "0.3.0"
       });
     }
 
@@ -39,8 +39,8 @@ export default {
       return json({
         success: true,
         support: "available",
-        ai: "not_connected",
-        version: "0.2.0"
+        ai: env.AI ? "connected" : "not_connected",
+        version: "0.3.0"
       });
     }
 
@@ -83,14 +83,58 @@ export default {
         }, 400);
       }
 
-      return json({
-        success: true,
-        received: true,
-        store_id: storeId,
-        message: message,
-        ai_response: null,
-        status: "waiting_for_ai_integration"
-      }, 202);
+      if (!env.AI) {
+        return json({
+          success: false,
+          error: "AI binding is not configured."
+        }, 503);
+      }
+
+      try {
+        const result = await env.AI.run(
+          "@cf/google/gemma-4-26b-a4b-it",
+          {
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are COLA AI CUSTOMER SUPPORT, a professional and friendly e-commerce customer service assistant. Reply in the same language as the customer. Give clear, concise and helpful answers. Never invent prices, stock availability, delivery dates or order information. If information is missing, ask the customer for clarification. Never ask for passwords or full payment card details."
+              },
+              {
+                role: "user",
+                content: message
+              }
+            ],
+            max_tokens: 300,
+            temperature: 0.3
+          }
+        );
+
+        const aiResponse =
+          result?.response ||
+          result?.choices?.[0]?.message?.content ||
+          "";
+
+        if (!aiResponse) {
+          throw new Error("Empty AI response.");
+        }
+
+        return json({
+          success: true,
+          received: true,
+          store_id: storeId,
+          ai_response: aiResponse,
+          status: "answered_by_ai",
+          model: "@cf/google/gemma-4-26b-a4b-it"
+        }, 200);
+
+      } catch (error) {
+        return json({
+          success: false,
+          error: "AI response failed.",
+          status: "ai_error"
+        }, 502);
+      }
     }
 
     return json({
