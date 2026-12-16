@@ -16,14 +16,14 @@ export default {
         success: true,
         service: "COLA AI CUSTOMER SUPPORT",
         status: "online",
-        version: "0.3.0"
+        version: "0.4.0"
       });
     }
 
     if (request.method === "GET" && url.pathname === "/") {
       return json({
         service: "COLA AI CUSTOMER SUPPORT",
-        message: "Welcome to COLA AI API.",
+        version: "0.4.0",
         endpoints: [
           "/health",
           "/api/support/status",
@@ -40,7 +40,7 @@ export default {
         success: true,
         support: "available",
         ai: env.AI ? "connected" : "not_connected",
-        version: "0.3.0"
+        version: "0.4.0"
       });
     }
 
@@ -76,17 +76,17 @@ export default {
         }, 400);
       }
 
-      if (message.length > 5000) {
+      if (message.length > 5000 || storeId.length > 100) {
         return json({
           success: false,
-          error: "Message is too long."
+          error: "Input is too long."
         }, 400);
       }
 
       if (!env.AI) {
         return json({
           success: false,
-          error: "AI binding is not configured."
+          error: "AI binding is missing."
         }, 503);
       }
 
@@ -98,7 +98,7 @@ export default {
               {
                 role: "system",
                 content:
-                  "You are COLA AI CUSTOMER SUPPORT, a professional and friendly e-commerce customer service assistant. Reply in the same language as the customer. Give clear, concise and helpful answers. Never invent prices, stock availability, delivery dates or order information. If information is missing, ask the customer for clarification. Never ask for passwords or full payment card details."
+                  "You are COLA AI CUSTOMER SUPPORT, a professional e-commerce customer service assistant. Reply in the same language as the customer. Be polite, clear and concise. Never invent product prices, stock, delivery dates or order information. Ask for clarification when information is missing. Never request passwords or full payment card details."
               },
               {
                 role: "user",
@@ -106,32 +106,45 @@ export default {
               }
             ],
             max_tokens: 300,
-            temperature: 0.3
+            temperature: 0.3,
+            chat_template_kwargs: {
+              enable_thinking: false
+            }
           }
         );
 
-        const aiResponse =
+        const answer =
           result?.response ||
           result?.choices?.[0]?.message?.content ||
           "";
 
-        if (!aiResponse) {
-          throw new Error("Empty AI response.");
+        if (
+          typeof answer !== "string" ||
+          !answer.trim()
+        ) {
+          return json({
+            success: false,
+            error: "The AI returned an empty response.",
+            status: "empty_ai_response"
+          }, 502);
         }
 
         return json({
           success: true,
           received: true,
           store_id: storeId,
-          ai_response: aiResponse,
+          ai_response: answer.trim(),
           status: "answered_by_ai",
           model: "@cf/google/gemma-4-26b-a4b-it"
-        }, 200);
+        });
 
       } catch (error) {
         return json({
           success: false,
-          error: "AI response failed.",
+          error: "AI request failed.",
+          details: String(
+            error?.message || error
+          ).slice(0, 500),
           status: "ai_error"
         }, 502);
       }
